@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Joc del Penjat dels Planetes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estils de fons i tipografia */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Fons fosc, estil espacial */
+            color: #e6e6e6;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            background-color: #161b22; /* Carta principal fosca */
+            border: 1px solid #30363d;
+            border-radius: 1rem;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
+            max-width: 90%;
+            width: 700px;
+            padding: 30px;
+            text-align: center;
+        }
+
+        /* Estils del Panell de la Paraula */
+        #word-display {
+            font-size: 2.5rem;
+            letter-spacing: 0.5rem;
+            margin: 40px 0;
+            user-select: none;
+            min-height: 50px;
+            color: #4ac9e3; /* Blau cel/planeta */
+        }
+        
+        /* Estils dels Botons */
+        #letters-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+            gap: 8px;
+            margin-top: 20px;
+        }
+        .letter-button {
+            background-color: #21262d;
+            color: #c9d1d9;
+            border: 1px solid #30363d;
+            padding: 10px 5px;
+            border-radius: 0.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease-in-out;
+            text-transform: uppercase;
+        }
+        .letter-button:hover:not(:disabled) {
+            background-color: #30363d;
+            border-color: #58a6ff;
+        }
+        .letter-button:disabled {
+            cursor: not-allowed;
+            opacity: 0.4;
+        }
+        
+        /* Estils per quan s'ha endevinat */
+        .guessed-correctly {
+            background-color: #22c55e !important; /* Verd brillant */
+            color: white !important;
+            border-color: #16a34a !important;
+        }
+        
+        /* Estils per quan s'ha fallat */
+        .guessed-incorrectly {
+            background-color: #dc2626 !important; /* Vermell brillant */
+            color: white !important;
+            border-color: #b91c1c !important;
+        }
+
+        /* Missatges de Joc */
+        #message-box {
+            min-height: 50px;
+            margin: 20px 0;
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+
+        /* Estils del Penjat (Canvas) */
+        #hangman-canvas {
+            background-color: #1d2025;
+            border-radius: 0.5rem;
+            margin: 20px auto;
+            border: 1px solid #30363d;
+        }
+
+        /* Botó de Reinici */
+        #new-game-button {
+            background-color: #58a6ff;
+            color: #0d1117;
+            padding: 12px 25px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 0.75rem;
+            cursor: pointer;
+            box-shadow: 0 4px #2a64b9;
+            transition: background-color 0.1s;
+        }
+        #new-game-button:hover {
+            background-color: #79a6d2;
+        }
+        #new-game-button:active {
+            box-shadow: 0 2px #2a64b9;
+            transform: translateY(2px);
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1 class="text-3xl font-bold mb-6 text-yellow-300">🪐 Joc del Penjat dels Planetes</h1>
+
+        <div id="message-box" class="text-lg">Tria una lletra per començar!</div>
+
+        <!-- Àrea del Penjat (Canvas) -->
+        <canvas id="hangman-canvas" width="250" height="250"></canvas>
+
+        <!-- Display de la Paraula -->
+        <div id="word-display" class="font-mono tracking-widest"></div>
+        
+        <div class="mb-6">
+            <span class="font-semibold text-gray-400">Intent Fallit: </span>
+            <span id="attempts-display" class="text-red-400 font-bold">0 / 6</span>
+        </div>
+
+        <!-- Botons de Lletres -->
+        <div id="letters-container">
+            <!-- Els botons es generaran amb JS -->
+        </div>
+
+        <!-- Botó de Nou Joc -->
+        <div class="mt-8">
+            <button id="new-game-button">⭐ Nou Joc</button>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Configuració del Joc ---
+        const PLANETS = ["MERCURI", "VENUS", "TERRA", "MART", "JÚPITER", "SATURN", "URÀ", "NEPTÚ"];
+        const MAX_ATTEMPTS = 6;
+        
+        // --- Variables d'Estat del Joc ---
+        let selectedWord = '';
+        let guessedLetters = new Set();
+        let incorrectAttempts = 0;
+        let gameActive = false;
+
+        // --- Elements del DOM ---
+        const wordDisplay = document.getElementById('word-display');
+        const lettersContainer = document.getElementById('letters-container');
+        const messageBox = document.getElementById('message-box');
+        const attemptsDisplay = document.getElementById('attempts-display');
+        const newGameButton = document.getElementById('new-game-button');
+        const canvas = document.getElementById('hangman-canvas');
+        const ctx = canvas.getContext('2d');
+
+        // --- Funcions de Dibuix del Penjat (Canvas) ---
+        function drawHangman() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#58a6ff'; // Color blau cel per al penjat
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            
+            // Base (0)
+            ctx.beginPath();
+            ctx.moveTo(20, 240);
+            ctx.lineTo(230, 240);
+            ctx.stroke();
+
+            // Potes del Penjat (1)
+            if (incorrectAttempts >= 1) {
+                ctx.moveTo(50, 240);
+                ctx.lineTo(50, 40);
+                ctx.stroke();
+            }
+
+            // Barra Superior (2)
+            if (incorrectAttempts >= 2) {
+                ctx.lineTo(150, 40);
+                ctx.stroke();
+            }
+
+            // Corda (3)
+            if (incorrectAttempts >= 3) {
+                ctx.moveTo(150, 40);
+                ctx.lineTo(150, 70);
+                ctx.stroke();
+            }
+            
+            // Cap (4)
+            if (incorrectAttempts >= 4) {
+                ctx.beginPath();
+                ctx.arc(150, 90, 20, 0, Math.PI * 2, true);
+                ctx.stroke();
+            }
+
+            // Cos (5)
+            if (incorrectAttempts >= 5) {
+                ctx.moveTo(150, 110);
+                ctx.lineTo(150, 170);
+                ctx.stroke();
+            }
+
+            // Braços i Cames (6 - Final)
+            if (incorrectAttempts >= 6) {
+                // Braços
+                ctx.moveTo(150, 120);
+                ctx.lineTo(130, 150);
+                ctx.moveTo(150, 120);
+                ctx.lineTo(170, 150);
+                // Cames
+                ctx.moveTo(150, 170);
+                ctx.lineTo(130, 200);
+                ctx.moveTo(150, 170);
+                ctx.lineTo(170, 200);
+                ctx.stroke();
+            }
+        }
+
+        // --- Funcions de Lògica del Joc ---
+
+        function pickNewWord() {
+            const randomIndex = Math.floor(Math.random() * PLANETS.length);
+            return PLANETS[randomIndex];
+        }
+
+        function generateAlphabetButtons() {
+            const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+            lettersContainer.innerHTML = ''; // Neteja els botons existents
+            alphabet.forEach(letter => {
+                const button = document.createElement('button');
+                button.className = 'letter-button';
+                button.textContent = letter;
+                button.dataset.letter = letter;
+                button.addEventListener('click', () => handleGuess(letter, button));
+                lettersContainer.appendChild(button);
+            });
+        }
+
+        function updateWordDisplay() {
+            let display = '';
+            let wordGuessed = true;
+            for (const char of selectedWord) {
+                // Normalitza la lletra (elimina accents per a la comprovació)
+                const normalizedChar = char.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                
+                if (guessedLetters.has(normalizedChar)) {
+                    display += char; // Mostra la lletra original (amb accent)
+                } else if (char === ' ' || char === '-') {
+                    display += char;
+                } else {
+                    display += '_';
+                    wordGuessed = false;
+                }
+                display += ' ';
+            }
+            wordDisplay.textContent = display.trim();
+
+            if (wordGuessed && gameActive) {
+                endGame(true);
+            }
+        }
+
+        function handleGuess(letter, button) {
+            if (!gameActive || guessedLetters.has(letter)) return;
+
+            // Normalitza la lletra per a la comprovació (ex: A == À)
+            const normalizedLetter = letter.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            
+            // Afegim la lletra normalitzada al set de lletres endevinades
+            guessedLetters.add(normalizedLetter);
+
+            // Comprova si la lletra (o la seva versió accentuada) és a la paraula
+            const wordNormalized = selectedWord.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            
+            if (wordNormalized.includes(normalizedLetter)) {
+                // Endevinada Correctament
+                button.classList.add('guessed-correctly');
+                messageBox.textContent = `✅ La lletra '${letter}' és correcta!`;
+            } else {
+                // Endevinada Incorrectament
+                incorrectAttempts++;
+                attemptsDisplay.textContent = `${incorrectAttempts} / ${MAX_ATTEMPTS}`;
+                button.classList.add('guessed-incorrectly');
+                messageBox.textContent = `❌ La lletra '${letter}' és incorrecta.`;
+                
+                drawHangman();
+
+                if (incorrectAttempts >= MAX_ATTEMPTS) {
+                    endGame(false);
+                }
+            }
+
+            button.disabled = true;
+            updateWordDisplay();
+        }
+
+        function endGame(isWin) {
+            gameActive = false;
+            
+            // Deshabilita tots els botons
+            document.querySelectorAll('.letter-button').forEach(btn => {
+                btn.disabled = true;
+            });
+
+            const finalWord = selectedWord;
+
+            if (isWin) {
+                messageBox.innerHTML = `🌟 Has guanyat! El planeta era <span class="text-green-400">${finalWord}</span>! Felicitats, explorador espacial!`;
+            } else {
+                messageBox.innerHTML = `💔 Has perdut! El planeta era <span class="text-yellow-400">${finalWord}</span>. Més sort al pròxim viatge!`;
+                // Dibuixa el penjat complet (la funció drawHangman ja ho fa si incorrectAttempts == MAX_ATTEMPTS)
+                drawHangman(); 
+            }
+            // Mostra la paraula completa al final
+            wordDisplay.textContent = finalWord.split('').join(' ');
+        }
+
+        function initializeGame() {
+            // Reinicia l'estat del joc
+            selectedWord = pickNewWord();
+            guessedLetters = new Set();
+            incorrectAttempts = 0;
+            gameActive = true;
+            
+            // Actualitza el DOM
+            attemptsDisplay.textContent = `${incorrectAttempts} / ${MAX_ATTEMPTS}`;
+            messageBox.textContent = 'Tria una lletra per començar!';
+            
+            // Prepara el canvas
+            drawHangman(); 
+            
+            // Genera i activa els botons
+            generateAlphabetButtons();
+            
+            // Actualitza la visualització inicial de la paraula (guions)
+            updateWordDisplay();
+            
+            console.log("Paraula seleccionada:", selectedWord); // Per a proves, es pot eliminar
+        }
+
+        // --- Inicialització i Control d'Esdeveniments ---
+
+        window.onload = function() {
+            initializeGame();
+        };
+
+        newGameButton.addEventListener('click', initializeGame);
+
+    </script>
+</body>
+</html>
